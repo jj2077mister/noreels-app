@@ -13,15 +13,10 @@ enum NoReelsScript {
     a:has(svg[aria-label="Reels"]),
     a:has(svg[aria-label="Reel"]) { display: none !important; }
 
-    article:has(a[href*="/reel/"]),
-    article:has(a[href*="/reels/"]),
-    article:has(video) { display: none !important; }
-
     html.noreels-explore main a[href*="/p/"],
     html.noreels-explore main a[href*="/reel/"],
     html.noreels-explore main video { display: none !important; }
 
-    a[href*="/reel/"] { display: none !important; }
     .noreels-hidden { display: none !important; }
   `;
 
@@ -51,12 +46,17 @@ enum NoReelsScript {
     document.documentElement.classList.toggle("noreels-explore", isExploreGrid(path));
   }
 
-  // ---------- 3. Καθάρισμα του feed: βίντεο, χορηγούμενα, προτεινόμενα reels ----------
+  // ---------- 3. Καθάρισμα του feed ----------
+  // ΚΑΝΟΝΑΣ: οι αναρτήσεις από λογαριασμούς που ακολουθείς (φίλοι) μένουν ΠΑΝΤΑ, και τα βίντεό τους.
+  // Κρύβουμε μόνο ό,τι σπρώχνει το Instagram από ξένους: χορηγούμενα, προτεινόμενα, προτεινόμενα reels.
   const AD_LABELS = [
     "sponsored", "χορηγούμενη", "χορηγούμενο", "χορηγούμενες",
-    "paid partnership", "συνεργασία επί πληρωμή",
-    "suggested reels", "προτεινόμενα reels"
+    "suggested for you", "προτείνεται για εσάς", "προτείνεται για εσένα",
+    "προτεινόμενα για εσάς", "προτεινόμενα για εσένα", "προτεινόμενη ανάρτηση",
+    "suggested reels", "προτεινόμενα reels", "suggested posts", "προτεινόμενες αναρτήσεις"
   ];
+  // Κουμπί «Ακολούθησε» μέσα σε ανάρτηση = λογαριασμός που ΔΕΝ ακολουθείς, άρα όχι φίλος.
+  const FOLLOW_LABELS = ["follow", "ακολούθηση", "ακολουθήστε", "ακολούθησε"];
 
   // Βρίσκει το «κουτί» της ανάρτησης γύρω από ένα στοιχείο.
   function postOf(el) {
@@ -87,18 +87,18 @@ enum NoReelsScript {
     const main = document.querySelector("main");
     if (!main) return;
 
-    // Κάθε βίντεο: σταμάτα το και κρύψε την ανάρτηση.
-    main.querySelectorAll("video").forEach((v) => {
-      try { v.pause(); v.muted = true; } catch (e) {}
-      hide(postOf(v) || v.parentElement);
-    });
-
-    // Χορηγούμενα / προτεινόμενα reels με βάση την ετικέτα τους.
-    main.querySelectorAll("span, a, div[role='button']").forEach((el) => {
+    main.querySelectorAll("span, a, div[role='button'], button").forEach((el) => {
       if (el.children.length > 1) return;
       const t = (el.textContent || "").trim().toLowerCase();
-      if (t.length > 40 || !AD_LABELS.includes(t)) return;
-      hide(postOf(el));
+      if (t.length > 40) return;
+      if (AD_LABELS.includes(t)) { hide(postOf(el)); return; }
+      // «Ακολούθησε» μόνο μέσα σε ανάρτηση (όχι στις προτάσεις λογαριασμών πάνω-πάνω).
+      if (FOLLOW_LABELS.includes(t) && el.closest("article")) hide(el.closest("article"));
+    });
+
+    // Ό,τι κρύφτηκε, να μην παίζει ήχο στο παρασκήνιο.
+    main.querySelectorAll(".noreels-hidden video").forEach((v) => {
+      try { v.pause(); v.muted = true; } catch (e) {}
     });
   }
 
