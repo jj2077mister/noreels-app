@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15-intel
@@ -34,3 +37,11 @@ jobs:
         with:
           name: NoReels-ipa
           path: NoReels.ipa
+
+      # Δημόσιος σύνδεσμος χωρίς σύνδεση: .../releases/latest/download/NoReels.ipa
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" NoReels.ipa --title "Insta χωρίς Reels #${GITHUB_RUN_NUMBER}" --notes "Αυτόματο build. Πέρασέ το στο iPhone με το Sideloadly." --latest
