@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No Reels for Instagram
 // @description  Κρύβει Reels, χορηγούμενα και προτεινόμενα από ξένους στο instagram.com. Οι αναρτήσεις φίλων μένουν όλες.
-// @version      1.2.0
+// @version      1.3.0
 // @match        *://instagram.com/*
 // @match        *://*.instagram.com/*
 // @run-at       document-start
@@ -57,20 +57,36 @@
   // ---------- 3. Καθάρισμα του feed ----------
   // ΚΑΝΟΝΑΣ: οι αναρτήσεις από λογαριασμούς που ακολουθείς (φίλοι) μένουν ΠΑΝΤΑ, και τα βίντεό τους.
   // Κρύβουμε μόνο ό,τι σπρώχνει το Instagram από ξένους: χορηγούμενα, προτεινόμενα, προτεινόμενα reels.
-  const AD_LABELS = [
-    "sponsored", "χορηγούμενη", "χορηγούμενο", "χορηγούμενες",
-    "suggested for you", "προτείνεται για εσάς", "προτείνεται για εσένα",
-    "προτεινόμενα για εσάς", "προτεινόμενα για εσένα", "προτεινόμενη ανάρτηση",
-    "suggested reels", "προτεινόμενα reels", "suggested posts", "προτεινόμενες αναρτήσεις"
+
+  // Πεζά και χωρίς τόνους, για να πιάνει κάθε παραλλαγή (Προτεινόμενες/προτείνεται/Suggested...).
+  function norm(t) {
+    return (t || "").replace(/[\u2018\u2019]/g, "'").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  }
+  // Ακριβείς ετικέτες (όχι «αρχίζει από»), για να μην πιάσει ποτέ λεζάντα φίλου.
+  const AD_LABELS = new Set([
+    "sponsored", "χορηγουμενη", "χορηγουμενο", "χορηγουμενες", "χορηγουμενη αναρτηση",
+    "χορηγουμενη δημοσιευση", "suggested", "suggested for you", "suggested post",
+    "προτεινομενη", "προτεινομενο", "προτεινομενη αναρτηση", "προτεινομενη δημοσιευση",
+    "προτεινεται για εσας", "προτεινεται για εσενα", "προτεινομενα για εσας",
+    "προτεινομενα για εσενα", "προτεινομενες για εσας", "προτεινομενες για εσενα",
+    "suggested reels", "προτεινομενα reels", "paid partnership", "συνεργασια επι πληρωμη"
+  ]);
+  function isAdLabel(t) { return AD_LABELS.has(t); }
+
+  // Το σημάδι «Είστε ενημερωμένοι»: ό,τι έρχεται μετά είναι προτεινόμενο από ξένους.
+  const CAUGHT_UP = [
+    "you're all caught up", "youre all caught up", "you've completely caught up",
+    "ειστε πλεον ενημερωμενοι", "ειστε ενημερωμενοι", "εχετε ενημερωθει", "ενημερωθηκατε",
+    "suggested posts", "προτεινομενες δημοσιευσεις", "προτεινομενες αναρτησεις"
   ];
+  function isCaughtUp(t) { return CAUGHT_UP.some((p) => t.startsWith(p)); }
   // Κουμπί «Ακολούθησε» μέσα σε ανάρτηση = λογαριασμός που ΔΕΝ ακολουθείς, άρα όχι φίλος.
-  const FOLLOW_LABELS = ["follow", "ακολούθηση", "ακολουθήστε", "ακολούθησε"];
+  const FOLLOW_LABELS = ["follow", "ακολουθηση", "ακολουθηστε", "ακολουθησε"];
 
   // Βρίσκει το «κουτί» της ανάρτησης γύρω από ένα στοιχείο.
   function postOf(el) {
     const art = el.closest("article");
     if (art) return art;
-    // Αν δεν υπάρχει <article>, ανεβαίνουμε μέχρι το στοιχείο που είναι παιδί μιας λίστας αναρτήσεων.
     let node = el;
     for (let i = 0; i < 12 && node && node.parentElement; i++) {
       const parent = node.parentElement;
@@ -95,14 +111,34 @@
     const main = document.querySelector("main");
     if (!main) return;
 
-    main.querySelectorAll("span, a, div[role='button'], button").forEach((el) => {
-      if (el.children.length > 1) return;
-      const t = (el.textContent || "").trim().toLowerCase();
-      if (t.length > 40) return;
-      if (AD_LABELS.includes(t)) { hide(postOf(el)); return; }
-      // «Ακολούθησε» μόνο μέσα σε ανάρτηση (όχι στις προτάσεις λογαριασμών πάνω-πάνω).
-      if (FOLLOW_LABELS.includes(t) && el.closest("article")) hide(el.closest("article"));
+    let marker = null;
+    main.querySelectorAll("span, h1, h2, h3, h4, a, div[role='button'], button").forEach((el) => {
+      if (el.children.length > 2) return;
+      const t = norm(el.textContent);
+      if (!t || t.length > 60) return;
+      // Το σημάδι δεν είναι ποτέ μέσα σε ανάρτηση (εκεί είναι οι λεζάντες των φίλων).
+      if (!marker && !el.closest("article") && isCaughtUp(t)) { marker = el; return; }
+      if (isAdLabel(t)) { hide(postOf(el)); return; }
+      if (FOLLOW_LABELS.includes(t)) {
+        const post = el.closest("article");
+        if (post) hide(post);
+      }
     });
+
+    // Μετά το «Είστε ενημερωμένοι»: όλα όσα ακολουθούν είναι προτεινόμενα, κρύψ' τα.
+    if (marker) {
+      main.querySelectorAll("article").forEach((a) => {
+        if (marker.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) hide(a);
+      });
+      // Αν οι αναρτήσεις δεν είναι <article>, κρύψε τα επόμενα «κουτιά» στη λίστα.
+      let box = marker;
+      for (let i = 0; i < 12 && box.parentElement && box.parentElement.tagName !== "MAIN"; i++) {
+        if (box.parentElement.children.length >= 3) break;
+        box = box.parentElement;
+      }
+      let next = box.nextElementSibling;
+      while (next) { if (next.offsetHeight > 150) hide(next); next = next.nextElementSibling; }
+    }
 
     // Ό,τι κρύφτηκε, να μην παίζει ήχο στο παρασκήνιο.
     main.querySelectorAll(".noreels-hidden video").forEach((v) => {
