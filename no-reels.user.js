@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No Reels for Instagram
-// @description  Κρύβει/μπλοκάρει τα Reels στο instagram.com. Η αναζήτηση δουλεύει, αλλά χωρίς το πλέγμα με Reels/Explore.
-// @version      1.0.0
+// @description  Κρύβει/μπλοκάρει τα Reels, τα βίντεο και τις χορηγούμενες αναρτήσεις στο instagram.com. Η αναζήτηση δουλεύει χωρίς το πλέγμα Explore.
+// @version      1.1.0
 // @match        *://instagram.com/*
 // @match        *://*.instagram.com/*
 // @run-at       document-start
@@ -11,26 +11,26 @@
 
 (function () {
   "use strict";
+  if (window.__noReels) return;
+  window.__noReels = true;
 
   // ---------- 1. CSS: κρύβει ό,τι έχει σχέση με Reels ----------
   const CSS = `
-    /* Κουμπί/σύνδεσμος Reels στη μπάρα πλοήγησης και tab Reels στα προφίλ */
     a[href="/reels/"],
     a[href$="/reels/"],
     a:has(svg[aria-label="Reels"]),
     a:has(svg[aria-label="Reel"]) { display: none !important; }
 
-    /* Posts στο feed που είναι Reels */
     article:has(a[href*="/reel/"]),
-    article:has(a[href*="/reels/"]) { display: none !important; }
+    article:has(a[href*="/reels/"]),
+    article:has(video) { display: none !important; }
 
-    /* Σελίδα Αναζήτησης/Explore: κρύβει ΟΛΟ το πλέγμα, αφήνει μόνο τη μπάρα αναζήτησης */
     html.noreels-explore main a[href*="/p/"],
     html.noreels-explore main a[href*="/reel/"],
     html.noreels-explore main video { display: none !important; }
 
-    /* Οπουδήποτε αλλού: μικρογραφίες που οδηγούν σε reel */
     a[href*="/reel/"] { display: none !important; }
+    .noreels-hidden { display: none !important; }
   `;
 
   function injectCSS() {
@@ -43,13 +43,10 @@
 
   // ---------- 2. Μπλοκάρισμα σελίδων Reels ----------
   function isReelsPath(path) {
-    // /reels/, /reels/xxx, /reel/xxx, /username/reels/
     return /^\/reels?(\/|$)/.test(path) || /^\/[^/]+\/reels\/?$/.test(path);
   }
 
   function isExploreGrid(path) {
-    // Η κεντρική σελίδα Explore (εκεί που βγαίνουν τα Reels κάτω από την αναζήτηση).
-    // Τα /explore/search/, /explore/tags/ κ.λπ. μένουν.
     return path === "/explore" || path === "/explore/";
   }
 
@@ -58,20 +55,58 @@
     const path = location.pathname;
     if (path === lastPath) return;
     lastPath = path;
-
-    if (isReelsPath(path)) {
-      location.replace("/");
-      return;
-    }
-
+    if (isReelsPath(path)) { location.replace("/"); return; }
     document.documentElement.classList.toggle("noreels-explore", isExploreGrid(path));
   }
 
-  // ---------- 3. Σταμάτα κάθε video που ξεγλίστρησε σε Explore ----------
-  function stopStrayVideos() {
-    if (!document.documentElement.classList.contains("noreels-explore")) return;
-    document.querySelectorAll("main video").forEach((v) => {
-      try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
+  // ---------- 3. Καθάρισμα του feed: βίντεο, χορηγούμενα, προτεινόμενα reels ----------
+  const AD_LABELS = [
+    "sponsored", "χορηγούμενη", "χορηγούμενο", "χορηγούμενες",
+    "paid partnership", "συνεργασία επί πληρωμή",
+    "suggested reels", "προτεινόμενα reels"
+  ];
+
+  // Βρίσκει το «κουτί» της ανάρτησης γύρω από ένα στοιχείο.
+  function postOf(el) {
+    const art = el.closest("article");
+    if (art) return art;
+    // Αν δεν υπάρχει <article>, ανεβαίνουμε μέχρι το στοιχείο που είναι παιδί μιας λίστας αναρτήσεων.
+    let node = el;
+    for (let i = 0; i < 12 && node && node.parentElement; i++) {
+      const parent = node.parentElement;
+      if (parent.tagName === "MAIN") return null;
+      if (parent.children.length >= 3 && node.offsetHeight > 250) {
+        // Ασφάλεια: ποτέ μην κρύψεις κάτι τόσο μεγάλο που να είναι όλο το feed.
+        if (node.offsetHeight > window.innerHeight * 2.5) return null;
+        if (node.querySelectorAll("video").length > 1) return null;
+        return node;
+      }
+      node = parent;
+    }
+    return null;
+  }
+
+  function hide(el) {
+    if (el && !el.classList.contains("noreels-hidden")) el.classList.add("noreels-hidden");
+  }
+
+  function cleanFeed() {
+    if (location.pathname !== "/") return;   // μόνο στην αρχική (σπιτάκι)
+    const main = document.querySelector("main");
+    if (!main) return;
+
+    // Κάθε βίντεο: σταμάτα το και κρύψε την ανάρτηση.
+    main.querySelectorAll("video").forEach((v) => {
+      try { v.pause(); v.muted = true; } catch (e) {}
+      hide(postOf(v) || v.parentElement);
+    });
+
+    // Χορηγούμενα / προτεινόμενα reels με βάση την ετικέτα τους.
+    main.querySelectorAll("span, a, div[role='button']").forEach((el) => {
+      if (el.children.length > 1) return;
+      const t = (el.textContent || "").trim().toLowerCase();
+      if (t.length > 40 || !AD_LABELS.includes(t)) return;
+      hide(postOf(el));
     });
   }
 
@@ -79,13 +114,16 @@
   injectCSS();
   checkLocation();
 
-  // Το Instagram αλλάζει σελίδα χωρίς reload, οπότε ελέγχουμε συνέχεια.
-  const observer = new MutationObserver(() => {
+  let scheduled = false;
+  function tick() {
+    scheduled = false;
     injectCSS();
     checkLocation();
-    stopStrayVideos();
-  });
-  observer.observe(document.documentElement, { childList: true, subtree: true });
+    cleanFeed();
+  }
+  new MutationObserver(() => {
+    if (!scheduled) { scheduled = true; requestAnimationFrame(tick); }
+  }).observe(document.documentElement, { childList: true, subtree: true });
   setInterval(checkLocation, 400);
   window.addEventListener("popstate", checkLocation);
 })();
