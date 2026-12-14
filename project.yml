@@ -1,0 +1,28 @@
+name: NoReels
+options:
+  bundleIdPrefix: com.noreels
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  NoReels:
+    type: application
+    platform: iOS
+    sources:
+      - NoReels
+    info:
+      path: NoReels/Info.plist
+      properties:
+        CFBundleDisplayName: Insta
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSCameraUsageDescription: Για να ανεβάζεις φωτογραφίες και stories.
+        NSMicrophoneUsageDescription: Για βίντεο και φωνητικά μηνύματα.
+        NSPhotoLibraryUsageDescription: Για να ανεβάζεις φωτογραφίες από τη συλλογή σου.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.noreels.insta
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"

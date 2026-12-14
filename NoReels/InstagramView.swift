@@ -1,0 +1,106 @@
+import SwiftUI
+import WebKit
+
+/// Ανοίγει το instagram.com μέσα στο app, με το script που κόβει τα Reels.
+struct InstagramView: UIViewRepresentable {
+    static let home = URL(string: "https://www.instagram.com/")!
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()          // κρατάει τη σύνδεση στον λογαριασμό
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = .all  // όχι autoplay
+        // Κάνουμε το app να μοιάζει με το Safari, για να βγάζει το Instagram την πλήρη σελίδα του.
+        config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
+
+        let script = WKUserScript(source: NoReelsScript.source,
+                                  injectionTime: .atDocumentStart,
+                                  forMainFrameOnly: true)
+        config.userContentController.addUserScript(script)
+
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+        webView.allowsBackForwardNavigationGestures = true
+        webView.isOpaque = false
+        webView.backgroundColor = .black
+
+        let refresh = UIRefreshControl()
+        refresh.addTarget(context.coordinator, action: #selector(Coordinator.reload(_:)), for: .valueChanged)
+        webView.scrollView.refreshControl = refresh
+        context.coordinator.webView = webView
+
+        webView.load(URLRequest(url: Self.home))
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        weak var webView: WKWebView?
+
+        private let allowedHosts = ["instagram.com", "facebook.com", "fbcdn.net",
+                                    "cdninstagram.com", "facebook.net", "accountscenter.instagram.com"]
+
+        @objc func reload(_ sender: UIRefreshControl) {
+            webView?.reload()
+            sender.endRefreshing()
+        }
+
+        private func isReels(_ url: URL) -> Bool {
+            let path = url.path
+            if path.hasPrefix("/reel/") || path == "/reel" || path.hasPrefix("/reels") { return true }
+            let parts = path.split(separator: "/")
+            return parts.count == 2 && parts[1] == "reels"     // /username/reels/
+        }
+
+        private func isAllowedHost(_ url: URL) -> Bool {
+            guard let host = url.host?.lowercased() else { return false }
+            return allowedHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+        }
+
+        func webView(_ webView: WKWebView,
+                     decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = action.request.url else { return decisionHandler(.allow) }
+
+            // Μην αφήνεις το Instagram να ανοίξει την κανονική του εφαρμογή (instagram://, App Store κ.λπ.)
+            if let scheme = url.scheme?.lowercased(), scheme != "https", scheme != "http",
+               scheme != "about", scheme != "blob", scheme != "data" {
+                return decisionHandler(.cancel)
+            }
+
+            // Μπλοκάρισμα των σελίδων Reels
+            if action.targetFrame?.isMainFrame != false, isAllowedHost(url), isReels(url) {
+                decisionHandler(.cancel)
+                if webView.url == nil || isReels(webView.url!) {
+                    webView.load(URLRequest(url: InstagramView.home))
+                }
+                return
+            }
+
+            // Εξωτερικοί σύνδεσμοι ανοίγουν στο Safari
+            if action.targetFrame?.isMainFrame == true, !isAllowedHost(url),
+               action.navigationType == .linkActivated {
+                UIApplication.shared.open(url)
+                return decisionHandler(.cancel)
+            }
+
+            decisionHandler(.allow)
+        }
+
+        // Σύνδεσμοι με target=_blank: άνοιξέ τους στο ίδιο παράθυρο
+        func webView(_ webView: WKWebView,
+                     createWebViewWith configuration: WKWebViewConfiguration,
+                     for action: WKNavigationAction,
+                     windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = action.request.url {
+                if isAllowedHost(url) { webView.load(URLRequest(url: url)) }
+                else { UIApplication.shared.open(url) }
+            }
+            return nil
+        }
+    }
+}
