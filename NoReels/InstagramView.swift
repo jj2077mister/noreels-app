@@ -13,8 +13,6 @@ struct InstagramView: UIViewRepresentable {
         config.websiteDataStore = .default()          // κρατάει τη σύνδεση στον λογαριασμό
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []    // ήχος και αναπαραγωγή χωρίς πάτημα
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)  // παίζει ήχο και με σίγαση
-        try? AVAudioSession.sharedInstance().setActive(true)
         // Κάνουμε το app να μοιάζει με το Safari, για να βγάζει το Instagram την πλήρη σελίδα του.
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
 
@@ -22,6 +20,25 @@ struct InstagramView: UIViewRepresentable {
                                   injectionTime: .atDocumentStart,
                                   forMainFrameOnly: true)
         config.userContentController.addUserScript(script)
+
+        // Διαβάζει τον αριθμό «(3)» που βάζει το Instagram στον τίτλο της σελίδας και τον στέλνει στο app.
+        let badgeScript = WKUserScript(source: """
+        (function () {
+          if (window.__noReelsBadge) return; window.__noReelsBadge = true;
+          var last = -1;
+          function report() {
+            var m = (document.title || "").match(/^\\((\\d+)\\+?\\)/);
+            var c = m ? parseInt(m[1], 10) : 0;
+            if (c !== last) {
+              last = c;
+              try { window.webkit.messageHandlers.noreels.postMessage({ unread: c }); } catch (e) {}
+            }
+          }
+          setInterval(report, 3000);
+        })();
+        """, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        config.userContentController.addUserScript(badgeScript)
+        config.userContentController.add(context.coordinator, name: "noreels")
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
@@ -35,14 +52,29 @@ struct InstagramView: UIViewRepresentable {
         webView.scrollView.refreshControl = refresh
         context.coordinator.webView = webView
 
+        // Στο παρασκήνιο, φρεσκάρει τη σελίδα κάθε 5 λεπτά για να φαίνονται οι νέες ειδοποιήσεις.
+        context.coordinator.timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak webView] _ in
+            guard UIApplication.shared.applicationState != .active else { return }
+            webView?.reload()
+        }
+
         webView.load(URLRequest(url: Self.home))
         return webView
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         weak var webView: WKWebView?
+        var timer: Timer?
+
+        func userContentController(_ userContentController: WKUserContentController,
+                                   didReceive message: WKScriptMessage) {
+            guard message.name == "noreels",
+                  let body = message.body as? [String: Any],
+                  let n = body["unread"] as? Int else { return }
+            NotificationManager.shared.handle(unread: n)
+        }
 
         private let allowedHosts = ["instagram.com", "facebook.com", "fbcdn.net",
                                     "cdninstagram.com", "facebook.net", "accountscenter.instagram.com"]
