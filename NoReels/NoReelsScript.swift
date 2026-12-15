@@ -148,6 +148,18 @@ enum NoReelsScript {
     injectCSS();
     checkLocation();
     cleanFeed();
+    unmuteVideos();
+  }
+
+  // Ήχος από μόνο του: το Instagram ξεκινάει τα βίντεο σε σίγαση, εδώ την αφαιρούμε.
+  function unmuteVideos() {
+    document.querySelectorAll("video").forEach((v) => {
+      if (v.closest(".noreels-hidden")) return;
+      if (v.muted && !v.dataset.noreelsUnmuted) {
+        v.dataset.noreelsUnmuted = "1";
+        try { v.muted = false; v.volume = 1; } catch (e) {}
+      }
+    });
   }
   new MutationObserver(() => {
     if (!scheduled) { scheduled = true; requestAnimationFrame(tick); }

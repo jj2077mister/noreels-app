@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No Reels for Instagram
 // @description  Κρύβει Reels, χορηγούμενα και προτεινόμενα από ξένους στο instagram.com. Οι αναρτήσεις φίλων μένουν όλες.
-// @version      1.3.0
+// @version      1.4.0
 // @match        *://instagram.com/*
 // @match        *://*.instagram.com/*
 // @run-at       document-start
@@ -156,6 +156,18 @@
     injectCSS();
     checkLocation();
     cleanFeed();
+    unmuteVideos();
+  }
+
+  // Ήχος από μόνο του: το Instagram ξεκινάει τα βίντεο σε σίγαση, εδώ την αφαιρούμε.
+  function unmuteVideos() {
+    document.querySelectorAll("video").forEach((v) => {
+      if (v.closest(".noreels-hidden")) return;
+      if (v.muted && !v.dataset.noreelsUnmuted) {
+        v.dataset.noreelsUnmuted = "1";
+        try { v.muted = false; v.volume = 1; } catch (e) {}
+      }
+    });
   }
   new MutationObserver(() => {
     if (!scheduled) { scheduled = true; requestAnimationFrame(tick); }

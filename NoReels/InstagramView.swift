@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import AVFoundation
 
 /// Ανοίγει το instagram.com μέσα στο app, με το script που κόβει τα Reels.
 struct InstagramView: UIViewRepresentable {
@@ -11,7 +12,9 @@ struct InstagramView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()          // κρατάει τη σύνδεση στον λογαριασμό
         config.allowsInlineMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = .all  // όχι autoplay
+        config.mediaTypesRequiringUserActionForPlayback = []    // ήχος και αναπαραγωγή χωρίς πάτημα
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)  // παίζει ήχο και με σίγαση
+        try? AVAudioSession.sharedInstance().setActive(true)
         // Κάνουμε το app να μοιάζει με το Safari, για να βγάζει το Instagram την πλήρη σελίδα του.
         config.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"
 
