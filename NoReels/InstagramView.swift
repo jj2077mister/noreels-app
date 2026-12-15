@@ -108,7 +108,8 @@ struct InstagramView: UIViewRepresentable {
             }
 
             // Μπλοκάρισμα των σελίδων Reels
-            if action.targetFrame?.isMainFrame != false, isAllowedHost(url), isReels(url) {
+            let inMessages = webView.url?.path.hasPrefix("/direct") ?? false   // Reels από μηνύματα επιτρέπονται
+            if action.targetFrame?.isMainFrame != false, isAllowedHost(url), isReels(url), !inMessages {
                 decisionHandler(.cancel)
                 if webView.url == nil || isReels(webView.url!) {
                     webView.load(URLRequest(url: InstagramView.home))

@@ -41,8 +41,14 @@ enum NoReelsScript {
   function checkLocation() {
     const path = location.pathname;
     if (path === lastPath) return;
+    const prev = lastPath;
     lastPath = path;
-    if (isReelsPath(path)) { location.replace("/"); return; }
+    if (isReelsPath(path)) {
+      // Ένα Reel που σου έστειλε φίλος στα μηνύματα ανοίγει. Αν σκρολάρεις σε επόμενο, γυρνάς στην αρχική.
+      const fromDirect = prev && prev.indexOf("/direct") === 0;
+      const hasCode = /^\/reels?\/[^/]+/.test(path) || /^\/[^/]+\/reel\/[^/]+/.test(path);
+      if (!(fromDirect && hasCode)) { location.replace("/"); return; }
+    }
     document.documentElement.classList.toggle("noreels-explore", isExploreGrid(path));
   }
 

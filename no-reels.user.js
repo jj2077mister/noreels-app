@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         No Reels for Instagram
 // @description  Κρύβει Reels, χορηγούμενα και προτεινόμενα από ξένους στο instagram.com. Οι αναρτήσεις φίλων μένουν όλες.
-// @version      1.4.0
+// @version      1.5.0
 // @match        *://instagram.com/*
 // @match        *://*.instagram.com/*
 // @run-at       document-start
@@ -49,8 +49,14 @@
   function checkLocation() {
     const path = location.pathname;
     if (path === lastPath) return;
+    const prev = lastPath;
     lastPath = path;
-    if (isReelsPath(path)) { location.replace("/"); return; }
+    if (isReelsPath(path)) {
+      // Ένα Reel που σου έστειλε φίλος στα μηνύματα ανοίγει. Αν σκρολάρεις σε επόμενο, γυρνάς στην αρχική.
+      const fromDirect = prev && prev.indexOf("/direct") === 0;
+      const hasCode = /^\/reels?\/[^/]+/.test(path) || /^\/[^/]+\/reel\/[^/]+/.test(path);
+      if (!(fromDirect && hasCode)) { location.replace("/"); return; }
+    }
     document.documentElement.classList.toggle("noreels-explore", isExploreGrid(path));
   }
 
